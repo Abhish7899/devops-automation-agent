@@ -81,6 +81,14 @@ class Settings(BaseSettings):
         default=None,
         description="IAM Role ARN for STS AssumeRole",
     )
+    project_tag: str = Field(
+        default="e-commerce",
+        description="Project tag filter for discovering EC2 infrastructure",
+    )
+    k8s_master_role_tag: str = Field(
+        default="k8s-master",
+        description="Role tag filter for discovering Kubernetes control plane nodes",
+    )
 
     # Agent Guardrails & Settings
     enable_secret_redaction: bool = Field(

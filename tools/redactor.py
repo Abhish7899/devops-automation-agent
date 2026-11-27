@@ -187,3 +187,15 @@ def redact_text(text: str) -> str:
     """
     redacted_output, _ = _DEFAULT_REDACTOR.redact(text)
     return redacted_output
+
+
+def redact_secrets(text: str) -> str:
+    """Scrub sensitive credentials and return sanitized text (alias for redact_text).
+
+    Args:
+        text: Input string.
+
+    Returns:
+        Sanitized string safe for LLM ingestion.
+    """
+    return redact_text(text)

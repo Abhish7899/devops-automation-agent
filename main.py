@@ -13,6 +13,8 @@ from rich.table import Table
 
 from agent.config import Settings, get_settings
 from tools.redactor import SecretRedactor
+from tools.github_tool import analyze_repository
+from tools.jenkins_tool import get_failed_build_log
 
 app = typer.Typer(
     name="devops-agent",
@@ -114,6 +116,104 @@ def check_config_command() -> None:
     except Exception as exc:
         console.print(f"[bold red]✘ Fail-Fast Validation Error:[/bold red] {exc}", style="red")
         raise typer.Exit(code=1)
+
+
+@app.command(name="analyze-repo")
+def analyze_repo_command(
+    repo_name: str = typer.Argument(
+        ...,
+        help="GitHub repository name or 'owner/repo' identifier.",
+    ),
+) -> None:
+    """Analyze a GitHub repository to discover structure, detected stacks, and sanitized key files."""
+    console.print(Panel.fit(f"[bold cyan]Analyzing GitHub Repository:[/bold cyan] {repo_name}", border_style="cyan"))
+
+    result = analyze_repository(repo_name)
+
+    if result.get("error"):
+        console.print(f"[bold red]✘ Analysis Error:[/bold red] {result['error']}")
+        raise typer.Exit(code=1)
+
+    # Repository Metadata Table
+    meta_table = Table(title="Repository Overview", show_header=True, header_style="bold blue")
+    meta_table.add_column("Property", style="cyan")
+    meta_table.add_column("Value", style="green")
+
+    meta_table.add_row("Repository", result.get("repository", ""))
+    meta_table.add_row("Default Branch", result.get("default_branch", ""))
+    meta_table.add_row("Description", result.get("description", ""))
+    meta_table.add_row("URL", result.get("html_url", ""))
+    meta_table.add_row("Scanned Files", str(result.get("tree_file_count", 0)))
+    console.print(meta_table)
+    console.print()
+
+    # Detected Stack Table
+    stack = result.get("detected_stack", {})
+    stack_table = Table(title="Detected DevOps Stacks & Languages", show_header=True, header_style="bold magenta")
+    stack_table.add_column("Technology", style="cyan")
+    stack_table.add_column("Status / Details", style="green")
+
+    stack_table.add_row("Dockerfile", "Present" if stack.get("has_dockerfile") else "Not Found")
+    stack_table.add_row("Jenkinsfile", "Present" if stack.get("has_jenkinsfile") else "Not Found")
+    stack_table.add_row("Kubernetes Manifests", "Present" if stack.get("has_k8s_manifests") else "Not Found")
+    stack_table.add_row("Terraform HCL", "Present" if stack.get("has_terraform") else "Not Found")
+    stack_table.add_row("Ansible Automation", "Present" if stack.get("has_ansible") else "Not Found")
+    stack_table.add_row("Languages", ", ".join(stack.get("languages", [])) or "None detected")
+    console.print(stack_table)
+    console.print()
+
+    # Key Files Summary
+    key_files = result.get("key_files", {})
+    if key_files:
+        console.print(f"[bold yellow]Extracted & Sanitized Key Files ({len(key_files)}):[/bold yellow]")
+        for file_path, content in key_files.items():
+            snippet = content[:300] + ("..." if len(content) > 300 else "")
+            console.print(Panel(snippet, title=f"[bold green]{file_path}[/bold green]", border_style="dim"))
+    else:
+        console.print("[dim]No key configuration files matched candidates list.[/dim]")
+
+
+@app.command(name="diagnose-jenkins")
+def diagnose_jenkins_command(
+    job_name: str = typer.Argument(
+        ...,
+        help="Name of the Jenkins pipeline job (e.g. 'e-commerce-pipeline').",
+    ),
+    tail: int = typer.Option(
+        150,
+        "--tail",
+        "-n",
+        help="Number of trailing console log lines to fetch.",
+    ),
+) -> None:
+    """Fetch and print Day-0 sanitized failure console logs for a Jenkins job."""
+    console.print(Panel.fit(f"[bold cyan]Fetching Jenkins Failure Logs for:[/bold cyan] {job_name}", border_style="cyan"))
+
+    result = get_failed_build_log(job_name, tail_lines=tail)
+
+    if result.get("error"):
+        console.print(f"[bold red]✘ Jenkins Error:[/bold red] {result['error']}")
+        if result.get("result") == "CONNECTION_ERROR":
+            raise typer.Exit(code=1)
+
+    meta_table = Table(title="Build Failure Summary", show_header=True, header_style="bold red")
+    meta_table.add_column("Field", style="cyan")
+    meta_table.add_column("Details", style="yellow")
+
+    meta_table.add_row("Job Name", result.get("job_name", ""))
+    meta_table.add_row("Build Number", str(result.get("build_number", "N/A")))
+    meta_table.add_row("Result", str(result.get("result", "UNKNOWN")))
+    meta_table.add_row("Build URL", str(result.get("url", "N/A")))
+    meta_table.add_row("Total Lines", str(result.get("total_lines", 0)))
+    meta_table.add_row("Tail Lines Shown", str(result.get("tail_lines", 0)))
+    console.print(meta_table)
+    console.print()
+
+    console_log = result.get("console_log", "")
+    if console_log:
+        console.print(Panel(console_log, title="[bold yellow]Sanitized Console Output[/bold yellow]", border_style="red"))
+    else:
+        console.print("[dim]No console output available for display.[/dim]")
 
 
 @app.command(name="version")
