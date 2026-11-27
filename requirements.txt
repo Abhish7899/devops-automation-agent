@@ -1,0 +1,25 @@
+# ==============================================================================
+# DevOps Automation Agent - Production Dependencies
+# Pinned for deterministic, reproducible enterprise builds
+# ==============================================================================
+
+# Core Typed Configuration & Validation
+pydantic==2.12.3
+pydantic-settings==2.16.3
+python-dotenv==1.2.4
+
+# CLI & Terminal Output Formatting
+typer==0.29.3
+rich==14.2.0
+shellingham==1.5.4
+
+# Agent State & Workflow Machine
+langgraph==0.2.68
+langchain-core==0.3.35
+
+# HTTP Client & API Integrations
+httpx==0.28.1
+
+# Testing & Quality Assurance
+pytest==9.2.0
+pytest-asyncio==0.25.3
